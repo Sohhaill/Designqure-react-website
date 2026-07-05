@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git commit -m ' *)",
+      "Bash(git rm *)",
+      "Bash(npm audit *)",
+      "Bash(npm prune *)",
+      "Bash(lsof -ti:4003)",
+      "Bash(xargs -r kill)",
+      "Bash(git mv *)",
+      "Bash(git commit *)",
+      "Bash(command -v git-filter-repo)",
+      "Bash(gh api *)",
+      "Bash(chmod +x /private/tmp/claude-501/-Users-alisheikh-Downloads-designqure-wireframe/07cce252-2dea-4546-a22f-26a3fe85deca/scratchpad/msg-filter.sh)",
+      "Bash(FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --msg-filter '/private/tmp/claude-501/-Users-alisheikh-Downloads-designqure-wireframe/07cce252-2dea-4546-a22f-26a3fe85deca/scratchpad/msg-filter.sh' -- main)",
+      "Bash(git update-ref *)"
+    ]
+  }
+}
