@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Reveal } from '@/components/ui/Motion';
 import { Seo } from '@/components/seo/Seo';
-import { blogPosts } from '@/data/blogPosts';
+import { PortableTextRenderer } from '@/components/seo/PortableTextRenderer';
+import { getBlogPostBySlug, BlogPostSanity } from '@/lib/sanity';
 
 const SITE_URL = 'https://designqurestudio.com';
 
@@ -15,56 +16,85 @@ function formatDate(dateStr: string) {
   });
 }
 
-// Splits content into paragraphs and renders **bold** mini-headings as <h2>
-function renderContent(content: string) {
-  return content.split('\n\n').map((block, i) => {
-    const boldMatch = block.match(/^\*\*(.+)\*\*$/);
-    if (boldMatch) {
-      return (
-        <h2
-          key={i}
-          className="font-display text-[22px] md:text-[26px] font-bold uppercase tracking-tight text-ink mt-8 mb-3 first:mt-0"
-        >
-          {boldMatch[1]}
-        </h2>
-      );
-    }
-    return (
-      <p key={i} className="font-sans text-[16px] md:text-[17px] leading-[1.7] text-ink/85 mb-5">
-        {block}
-      </p>
-    );
-  });
-}
-
 export function BlogPost() {
   const { slug } = useParams<{ slug: string }>();
-  const post = blogPosts.find((p) => p.slug === slug);
+  const [post, setPost] = useState<BlogPostSanity | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchPost = async () => {
+      if (slug) {
+        setLoading(true);
+        setError(null);
+        try {
+          const data = await getBlogPostBySlug(slug);
+          setPost(data);
+          if (!data) {
+            setError(`Post with slug "${slug}" not found`);
+          }
+        } catch (err) {
+          const errorMsg = err instanceof Error ? err.message : 'Failed to fetch post';
+          setError(errorMsg);
+          console.error('Post fetch error:', err);
+        } finally {
+          setLoading(false);
+        }
+      }
+    };
+    fetchPost();
+  }, [slug]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [slug]);
 
-  if (!post) {
-    return <Navigate to="/blog" replace />;
+  if (loading) {
+    return (
+      <div className="bg-paper min-h-screen font-sans flex items-center justify-center">
+        <p className="text-ink/50">Loading post...</p>
+      </div>
+    );
+  }
+
+  if (error || !post) {
+    return (
+      <div className="bg-paper min-h-screen font-sans flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-600 mb-4">{error || 'Post not found'}</p>
+          <Link
+            to="/blog"
+            className="inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-ink hover:text-blue transition-colors"
+          >
+            <ArrowLeft size={14} strokeWidth={2.5} />
+            BACK TO BLOG
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   const articleSchema = {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',
     headline: post.title,
-    description: post.description,
-    image: `${SITE_URL}${post.image}`,
+    description: post.description || post.title,
+    image: post.image?.asset?.url,
     datePublished: post.date,
-    author: {
-      '@type': 'Organization',
-      name: 'DesignQure',
-    },
+    author: post.author
+      ? {
+          '@type': 'Person',
+          name: post.author.name,
+        }
+      : {
+          '@type': 'Organization',
+          name: 'DesignQure',
+        },
     publisher: {
       '@type': 'Organization',
       name: 'DesignQure',
     },
-    mainEntityOfPage: `${SITE_URL}/blog/${post.slug}`,
+    mainEntityOfPage: `${SITE_URL}/blog/${post.slug.current}`,
   };
 
   return (
@@ -72,7 +102,7 @@ export function BlogPost() {
       <Seo
         title={`${post.title} | DesignQure Blog`}
         description={post.description}
-        canonical={`${SITE_URL}/blog/${post.slug}`}
+        canonical={`${SITE_URL}/blog/${post.slug.current}`}
         schema={articleSchema}
       />
 
@@ -88,35 +118,47 @@ export function BlogPost() {
             </Link>
 
             <span className="inline-flex font-mono text-[9px] md:text-[10px] font-bold uppercase tracking-widest bg-orange text-ink px-2 py-1 border-[2px] border-ink shadow-[2px_2px_0px_#050505] mb-5">
-              {post.category}
+              {post.category?.title || 'Uncategorized'}
             </span>
 
             <h1 className="font-display dq-heading-safe font-black text-[clamp(30px,8vw,48px)] uppercase leading-[1.02] tracking-[-0.03em] text-ink mb-4 break-words">
               {post.title}
             </h1>
 
-            <time dateTime={post.date} className="font-mono text-[11px] font-bold uppercase tracking-wider text-ink/50 block mb-8">
-              {formatDate(post.date)}
+            <time dateTime={post.date || new Date().toISOString()} className="font-mono text-[11px] font-bold uppercase tracking-wider text-ink/50 block mb-8">
+              {post.date ? formatDate(post.date) : 'No date'}
             </time>
           </Reveal>
 
           <Reveal direction="up" delay={0.1}>
             <div className="w-full aspect-[16/9] border-[2px] border-ink shadow-[6px_6px_0px_#050505] overflow-hidden bg-ink mb-10">
-              <img
-                src={post.image}
-                alt={post.alt}
-                loading="eager"
-                decoding="async"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-              />
+              {post.image?.asset?.url ? (
+                <img
+                  src={post.image.asset.url}
+                  alt={post.title}
+                  loading="eager"
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-ink/10">
+                  <span className="text-ink/30">No featured image</span>
+                </div>
+              )}
             </div>
           </Reveal>
 
           <Reveal direction="up" delay={0.15}>
-            <div className="prose-none">{renderContent(post.content)}</div>
+            <div className="prose-none">
+              {post.content && post.content.length > 0 ? (
+                <PortableTextRenderer content={post.content} />
+              ) : (
+                <p className="text-ink/50">No content available for this post.</p>
+              )}
+            </div>
           </Reveal>
 
           <Reveal direction="up" delay={0.2}>
